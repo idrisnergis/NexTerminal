@@ -10,6 +10,7 @@ export interface AppSettings {
   useDefaultKeyForAll: boolean;
   sidebarFontSize: number;
   terminalFontSize: number;
+  editorFontSize: number;
 }
 
 const DEFAULT_SETTINGS: AppSettings = {
@@ -20,6 +21,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   useDefaultKeyForAll: false,
   sidebarFontSize: 11,
   terminalFontSize: 14,
+  editorFontSize: 14,
 };
 
 // One canonical, writable directory shared by dev, BAT and packaged EXE builds.

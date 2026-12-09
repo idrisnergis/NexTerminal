@@ -122,7 +122,34 @@ const connectionStore = new ConnectionStore();
 const sftpManager = new SFTPManager();
 const settingsStore = new SettingsStore();
 
+let closeConfirmed = false;
+let closeDialogOpen = false;
+
+async function confirmAndClose() {
+  if (!mainWindow || closeDialogOpen) return;
+  closeDialogOpen = true;
+  try {
+    const { response } = await dialog.showMessageBox(mainWindow, {
+      type: 'question',
+      title: 'NexTerm',
+      message: 'Do you want to close NexTerm?',
+      detail: 'All open SSH sessions will be disconnected.',
+      buttons: ['Close', 'Cancel'],
+      defaultId: 1,
+      cancelId: 1,
+      noLink: true,
+    });
+    if (response === 0) {
+      closeConfirmed = true;
+      mainWindow?.close();
+    }
+  } finally {
+    closeDialogOpen = false;
+  }
+}
+
 function createWindow() {
+  closeConfirmed = false;
   const isWindows = process.platform === 'win32';
   const state = loadWindowState();
   mainWindow = new BrowserWindow({
@@ -159,7 +186,13 @@ function createWindow() {
   // Persist size/position on change and before close
   mainWindow.on('resize', saveWindowState);
   mainWindow.on('move', saveWindowState);
-  mainWindow.on('close', () => {
+  mainWindow.on('close', (event) => {
+    // Ask for confirmation first (X button, Alt+F4, taskbar close, ...)
+    if (!closeConfirmed) {
+      event.preventDefault();
+      confirmAndClose();
+      return;
+    }
     if (windowStateSaveTimer) clearTimeout(windowStateSaveTimer);
     writeWindowState();
   });

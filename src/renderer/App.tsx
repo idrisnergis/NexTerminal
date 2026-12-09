@@ -27,6 +27,7 @@ function App() {
     useDefaultKeyForAll: false,
     sidebarFontSize: 11,
     terminalFontSize: 14,
+    editorFontSize: 14,
   });
 
   useEffect(() => {

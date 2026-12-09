@@ -16,6 +16,7 @@ function SettingsDialog({ onClose, onSettingsChange }: SettingsDialogProps) {
     useDefaultKeyForAll: false,
     sidebarFontSize: 11,
     terminalFontSize: 14,
+    editorFontSize: 14,
   });
   const [saved, setSaved] = useState(false);
   const [importStatus, setImportStatus] = useState<string | null>(null);
@@ -243,6 +244,22 @@ function SettingsDialog({ onClose, onSettingsChange }: SettingsDialogProps) {
                     />
                     <span className="text-xs text-terminal-fg/50 w-8">{settings.terminalFontSize}px</span>
                   </div>
+                </div>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-terminal-fg/70 mb-1.5">
+                  File Editor Font Size
+                </label>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="range"
+                    min="10"
+                    max="24"
+                    value={settings.editorFontSize}
+                    onChange={(e) => setSettings({ ...settings, editorFontSize: parseInt(e.target.value) })}
+                    className="flex-1"
+                  />
+                  <span className="text-xs text-terminal-fg/50 w-8">{settings.editorFontSize}px</span>
                 </div>
               </div>
             </div>

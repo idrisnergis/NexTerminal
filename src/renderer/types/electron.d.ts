@@ -101,6 +101,7 @@ export interface AppSettings {
   useDefaultKeyForAll: boolean;
   sidebarFontSize: number;
   terminalFontSize: number;
+  editorFontSize: number;
 }
 
 declare global {

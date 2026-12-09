@@ -17,6 +17,14 @@ function FileEditor({ sessionId, filePath, fileName, onClose }: FileEditorProps)
   const [error, setError] = useState<string | null>(null);
   const [savedFlash, setSavedFlash] = useState(false);
 
+  const [editorFontSize, setEditorFontSize] = useState(14);
+
+  useEffect(() => {
+    window.electronAPI.getSettings()
+      .then((s) => { if (s.editorFontSize) setEditorFontSize(s.editorFontSize); })
+      .catch(() => undefined);
+  }, []);
+
   const isDirty = content !== originalContent;
 
   const loadFile = useCallback(async () => {
@@ -50,7 +58,11 @@ function FileEditor({ sessionId, filePath, fileName, onClose }: FileEditorProps)
     setSaving(true);
     setError(null);
     try {
-      const result = await window.electronAPI.sftpWriteFile(sessionId, filePath, content);
+      const result = await Promise.race([
+        window.electronAPI.sftpWriteFile(sessionId, filePath, content),
+        new Promise<{ success: false; error: string }>((resolve) =>
+          setTimeout(() => resolve({ success: false, error: 'Save timed out' }), 30000)),
+      ]);
       if (result.success) {
         setOriginalContent(content);
         setSavedFlash(true);
@@ -118,8 +130,8 @@ function FileEditor({ sessionId, filePath, fileName, onClose }: FileEditorProps)
               disabled={!isDirty || saving}
               title="Save (Ctrl+S)"
             >
-              {saving ? <RefreshCw size={12} className="animate-spin" /> : <Save size={12} />}
-              Save
+              {saving ? <RefreshCw size={12} className="animate-spin" /> : savedFlash ? <Check size={12} /> : <Save size={12} />}
+              {saving ? 'Saving...' : savedFlash ? 'Saved' : 'Save'}
             </button>
             <button onClick={handleClose} className="p-1.5 rounded hover:bg-surface-light transition-colors" title="Close (Esc)">
               <X size={16} />
@@ -146,8 +158,8 @@ function FileEditor({ sessionId, filePath, fileName, onClose }: FileEditorProps)
               value={content}
               onChange={(e) => setContent(e.target.value)}
               spellCheck={false}
-              className="w-full h-full resize-none bg-terminal-bg text-terminal-fg p-4 outline-none font-mono text-sm leading-relaxed"
-              style={{ fontFamily: "'JetBrains Mono', 'Cascadia Code', 'Fira Code', Menlo, Monaco, monospace", tabSize: 4 }}
+              className="w-full h-full resize-none bg-terminal-bg text-terminal-fg p-4 outline-none font-mono leading-relaxed"
+              style={{ fontFamily: "'JetBrains Mono', 'Cascadia Code', 'Fira Code', Menlo, Monaco, monospace", tabSize: 4, fontSize: editorFontSize }}
               autoFocus
             />
           )}

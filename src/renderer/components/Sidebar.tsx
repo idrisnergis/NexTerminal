@@ -27,7 +27,7 @@ interface SidebarProps {
 function Sidebar({ collapsed, refreshTrigger, onToggle, onConnect, onNewConnection, onEditConnection, onOpenSettings, fontSize }: SidebarProps) {
   const [connections, setConnections] = useState<SavedConnection[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
-  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
+  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
   const [newFolderMode, setNewFolderMode] = useState(false);
   const [newFolderName, setNewFolderName] = useState('');
   const [draggedId, setDraggedId] = useState<string | null>(null);
@@ -62,7 +62,7 @@ function Sidebar({ collapsed, refreshTrigger, onToggle, onConnect, onNewConnecti
   };
 
   const toggleGroup = (group: string) => {
-    setCollapsedGroups((prev) => ({ ...prev, [group]: !prev[group] }));
+    setExpandedGroups((prev) => ({ ...prev, [group]: !prev[group] }));
   };
 
   // Create empty folder
@@ -71,7 +71,7 @@ function Sidebar({ collapsed, refreshTrigger, onToggle, onConnect, onNewConnecti
       setNewFolderMode(false);
       return;
     }
-    setCollapsedGroups((prev) => ({ ...prev, [newFolderName.trim()]: false }));
+    setExpandedGroups((prev) => ({ ...prev, [newFolderName.trim()]: true }));
     const existingFolders = JSON.parse(localStorage.getItem('sc-folders') || '[]');
     existingFolders.push(newFolderName.trim());
     localStorage.setItem('sc-folders', JSON.stringify([...new Set(existingFolders)]));
@@ -311,7 +311,7 @@ function Sidebar({ collapsed, refreshTrigger, onToggle, onConnect, onNewConnecti
       <div className="flex-1 overflow-y-auto px-1 pb-2">
         {sortedGroups.map((group) => {
           const conns = groupedConnections[group];
-          const isCollapsed = collapsedGroups[group];
+          const isCollapsed = !expandedGroups[group] && !searchTerm.trim();
           const groupName = group ? group.split('/').pop() || group : '';
           const isDragOver = dragOverGroup === group;
 

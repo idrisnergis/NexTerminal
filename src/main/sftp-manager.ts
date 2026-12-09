@@ -196,7 +196,8 @@ export class SFTPManager {
 
     return new Promise((resolve, reject) => {
       const stream = sftp.createWriteStream(remotePath);
-      stream.on('finish', () => resolve());
+      // 'close' fires once the remote handle is closed, so the file is fully written.
+      stream.on('close', () => resolve());
       stream.on('error', reject);
       stream.end(content, 'utf-8');
     });
