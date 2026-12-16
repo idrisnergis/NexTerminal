@@ -19,17 +19,28 @@ function TerminalView({ sessionId, isActive, fontSize, onReconnect, onCloseTab }
   const isInitializedRef = useRef(false);
   const isSessionStoppedRef = useRef(false);
 
+  const lastSizeRef = useRef<{ cols: number; rows: number } | null>(null);
+
+  const sendSize = useCallback(() => {
+    const term = xtermRef.current;
+    if (!term) return;
+    const { cols, rows } = term;
+    const last = lastSizeRef.current;
+    if (last && last.cols === cols && last.rows === rows) return;
+    lastSizeRef.current = { cols, rows };
+    window.electronAPI.sshResize(sessionId, cols, rows);
+  }, [sessionId]);
+
   const handleResize = useCallback(() => {
     if (fitAddonRef.current && xtermRef.current && isActive) {
       try {
         fitAddonRef.current.fit();
-        const { cols, rows } = xtermRef.current;
-        window.electronAPI.sshResize(sessionId, cols, rows);
+        sendSize();
       } catch {
         // Ignore resize errors
       }
     }
-  }, [sessionId, isActive]);
+  }, [isActive, sendSize]);
 
   useEffect(() => {
     if (!terminalRef.current || isInitializedRef.current) return;
@@ -87,7 +98,7 @@ function TerminalView({ sessionId, isActive, fontSize, onReconnect, onCloseTab }
       try {
         const text = await navigator.clipboard.readText();
         if (text && !isSessionStoppedRef.current) {
-          window.electronAPI.sshWrite(sessionId, text);
+          terminal.paste(text);
         }
       } catch {
         // Clipboard read may be blocked
@@ -117,6 +128,7 @@ function TerminalView({ sessionId, isActive, fontSize, onReconnect, onCloseTab }
         return false;
       }
       if (ctrlOrMeta && event.key.toLowerCase() === 'v') {
+        event.preventDefault();
         pasteFromClipboard();
         return false;
       }
@@ -235,8 +247,7 @@ function TerminalView({ sessionId, isActive, fontSize, onReconnect, onCloseTab }
     window.electronAPI.onSSHAuthPrompt(handleAuthPrompt);
 
     // Initial resize
-    const { cols, rows } = terminal;
-    window.electronAPI.sshResize(sessionId, cols, rows);
+    sendSize();
 
     // Resize observer
     const resizeObserver = new ResizeObserver(() => handleResize());
@@ -248,6 +259,28 @@ function TerminalView({ sessionId, isActive, fontSize, onReconnect, onCloseTab }
       isInitializedRef.current = false;
     };
   }, [sessionId]);
+
+  useEffect(() => {
+    if (!isActive) return;
+    const handler = (e: KeyboardEvent) => {
+      if (e.key !== 'Tab' || e.ctrlKey || e.altKey || e.metaKey) return;
+      if (document.body.classList.contains('editor-open')) return;
+      if (isSessionStoppedRef.current) return;
+
+      const host = terminalRef.current;
+      const el = document.activeElement as HTMLElement | null;
+      if (host && el && host.contains(el)) return;
+      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return;
+      if (document.querySelector('[role="dialog"], .fixed.inset-0')) return;
+
+      e.preventDefault();
+      e.stopPropagation();
+      window.electronAPI.sshWrite(sessionId, e.shiftKey ? '\x1b[Z' : '\t');
+      xtermRef.current?.focus();
+    };
+    window.addEventListener('keydown', handler, true);
+    return () => window.removeEventListener('keydown', handler, true);
+  }, [isActive, sessionId]);
 
   useEffect(() => {
     if (!xtermRef.current) return;
@@ -264,8 +297,7 @@ function TerminalView({ sessionId, isActive, fontSize, onReconnect, onCloseTab }
       const timer = setTimeout(() => {
         try {
           fitAddonRef.current!.fit();
-          const { cols, rows } = xtermRef.current!;
-          window.electronAPI.sshResize(sessionId, cols, rows);
+          sendSize();
           xtermRef.current!.refresh(0, xtermRef.current!.rows - 1);
           xtermRef.current!.focus();
         } catch {

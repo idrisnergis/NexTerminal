@@ -1,6 +1,45 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { X, Save, RefreshCw, FileText, Check, AlertCircle } from 'lucide-react';
+
+interface Rect { x: number; y: number; w: number; h: number }
+
+const RECT_KEY = 'nexterm-editor-rect';
+const MIN_W = 360;
+const MIN_H = 240;
+
+function clampRect(r: Rect): Rect {
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const w = Math.min(Math.max(r.w, MIN_W), vw);
+  const h = Math.min(Math.max(r.h, MIN_H), vh);
+  const x = Math.min(Math.max(r.x, 0), vw - w);
+  const y = Math.min(Math.max(r.y, 0), vh - h);
+  return { x, y, w, h };
+}
+
+function initialRect(): Rect {
+  try {
+    const saved = JSON.parse(localStorage.getItem(RECT_KEY) || 'null');
+    if (saved && [saved.x, saved.y, saved.w, saved.h].every((n) => typeof n === 'number')) {
+      return clampRect(saved);
+    }
+  } catch { /* ignore */ }
+  const w = Math.min(900, window.innerWidth - 64);
+  const h = Math.round(window.innerHeight * 0.85);
+  return clampRect({ x: (window.innerWidth - w) / 2, y: (window.innerHeight - h) / 2, w, h });
+}
+
+const HANDLES: { dir: string; className: string }[] = [
+  { dir: 'n', className: 'top-0 left-3 right-3 h-1.5 cursor-ns-resize' },
+  { dir: 's', className: 'bottom-0 left-3 right-3 h-1.5 cursor-ns-resize' },
+  { dir: 'w', className: 'left-0 top-3 bottom-3 w-1.5 cursor-ew-resize' },
+  { dir: 'e', className: 'right-0 top-3 bottom-3 w-1.5 cursor-ew-resize' },
+  { dir: 'nw', className: 'top-0 left-0 w-3 h-3 cursor-nwse-resize' },
+  { dir: 'ne', className: 'top-0 right-0 w-3 h-3 cursor-nesw-resize' },
+  { dir: 'sw', className: 'bottom-0 left-0 w-3 h-3 cursor-nesw-resize' },
+  { dir: 'se', className: 'bottom-0 right-0 w-3 h-3 cursor-nwse-resize' },
+];
 
 interface FileEditorProps {
   sessionId: string;
@@ -18,6 +57,60 @@ function FileEditor({ sessionId, filePath, fileName, onClose }: FileEditorProps)
   const [savedFlash, setSavedFlash] = useState(false);
 
   const [editorFontSize, setEditorFontSize] = useState(14);
+  const [rect, setRect] = useState<Rect>(() => initialRect());
+  const rectRef = useRef<Rect>(rect);
+  rectRef.current = rect;
+
+  // Keep the window inside the viewport when the app window is resized
+  useEffect(() => {
+    const onResize = () => setRect((r) => clampRect(r));
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  // dir: 'move' or any combo of n/s/e/w (e.g. 'e', 'nw')
+  const startDrag = (dir: string, e: React.PointerEvent) => {
+    if (e.button !== 0) return;
+    if (dir === 'move' && (e.target as HTMLElement).closest('button')) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const orig = { ...rectRef.current };
+
+    const onMove = (ev: PointerEvent) => {
+      const dx = ev.clientX - startX;
+      const dy = ev.clientY - startY;
+      let { x, y, w, h } = orig;
+      if (dir === 'move') {
+        x += dx;
+        y += dy;
+      } else {
+        if (dir.includes('e')) w = orig.w + dx;
+        if (dir.includes('s')) h = orig.h + dy;
+        if (dir.includes('w')) {
+          w = orig.w - dx;
+          x = orig.x + dx;
+          if (w < MIN_W) { x -= MIN_W - w; w = MIN_W; }
+        }
+        if (dir.includes('n')) {
+          h = orig.h - dy;
+          y = orig.y + dy;
+          if (h < MIN_H) { y -= MIN_H - h; h = MIN_H; }
+        }
+      }
+      setRect(clampRect({ x, y, w, h }));
+    };
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      document.body.style.userSelect = '';
+      try { localStorage.setItem(RECT_KEY, JSON.stringify(rectRef.current)); } catch { /* ignore */ }
+    };
+    document.body.style.userSelect = 'none';
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  };
 
   useEffect(() => {
     window.electronAPI.getSettings()
@@ -96,14 +189,27 @@ function FileEditor({ sessionId, filePath, fileName, onClose }: FileEditorProps)
     onClose();
   };
 
+  // The backdrop intentionally does NOT close the editor: only the X button or Esc do.
   return createPortal(
-    <div className="fixed inset-0 z-[9999] bg-black/70 backdrop-blur-sm flex items-center justify-center p-8" style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties} onClick={handleClose}>
+    <div className="fixed inset-0 z-[9999] bg-black/70 backdrop-blur-sm" style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}>
       <div
-        className="bg-terminal-bg w-full max-w-4xl h-full max-h-[85vh] rounded-xl shadow-2xl border border-border flex flex-col overflow-hidden"
-        onClick={(e) => e.stopPropagation()}
+        className="absolute bg-terminal-bg rounded-xl shadow-2xl border border-border flex flex-col overflow-hidden"
+        style={{ left: rect.x, top: rect.y, width: rect.w, height: rect.h }}
       >
-        {/* Header */}
-        <div className="flex items-center justify-between px-4 py-2.5 border-b border-border bg-sidebar-bg shrink-0">
+        {/* Resize handles (left / right / top / bottom / corners) */}
+        {HANDLES.map((hd) => (
+          <div
+            key={hd.dir}
+            className={`absolute z-10 ${hd.className}`}
+            onPointerDown={(e) => startDrag(hd.dir, e)}
+          />
+        ))}
+
+        {/* Header (drag to move) */}
+        <div
+          className="flex items-center justify-between px-4 py-2.5 border-b border-border bg-sidebar-bg shrink-0 cursor-move"
+          onPointerDown={(e) => startDrag('move', e)}
+        >
           <div className="flex items-center gap-2 min-w-0">
             <FileText size={15} className="text-accent shrink-0" />
             <span className="text-sm font-medium truncate">{fileName}</span>
@@ -158,8 +264,9 @@ function FileEditor({ sessionId, filePath, fileName, onClose }: FileEditorProps)
               value={content}
               onChange={(e) => setContent(e.target.value)}
               spellCheck={false}
-              className="w-full h-full resize-none bg-terminal-bg text-terminal-fg p-4 outline-none font-mono leading-relaxed"
-              style={{ fontFamily: "'JetBrains Mono', 'Cascadia Code', 'Fira Code', Menlo, Monaco, monospace", tabSize: 4, fontSize: editorFontSize }}
+              wrap="soft"
+              className="w-full h-full resize-none bg-terminal-bg text-terminal-fg p-4 outline-none font-mono leading-relaxed overflow-x-hidden"
+              style={{ fontFamily: "'JetBrains Mono', 'Cascadia Code', 'Fira Code', Menlo, Monaco, monospace", tabSize: 4, fontSize: editorFontSize, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}
               autoFocus
             />
           )}

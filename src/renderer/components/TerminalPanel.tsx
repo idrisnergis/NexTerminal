@@ -84,6 +84,7 @@ function TerminalPanel({ tabs, activeTabId, onTabSelect, onTabClose, onReconnect
             className={`tab-item ${tab.id === activeTabId && !showHome ? 'active' : ''}`}
             onClick={() => { setShowHome(false); onTabSelect(tab.id); }}
             role="tab"
+            title={`${tab.connectionName} (${tab.host})`}
             aria-selected={tab.id === activeTabId}
           >
             <div
